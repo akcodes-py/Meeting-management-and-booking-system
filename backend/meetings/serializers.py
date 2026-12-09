@@ -63,12 +63,18 @@ class BookingSerializer(serializers.ModelSerializer):
     """Response serializer for bookings (includes cancellation token and Meet link)."""
 
     event_type = serializers.SlugRelatedField(slug_field="slug", read_only=True)
+    event_title = serializers.CharField(source="event_type.title", read_only=True)
+    host_name = serializers.CharField(source="event_type.user.name", read_only=True)
+    host_email = serializers.EmailField(source="event_type.user.email", read_only=True)
 
     class Meta:
         model = Booking
         fields = [
             "id",
             "event_type",
+            "event_title",
+            "host_name",
+            "host_email",
             "invitee_name",
             "invitee_email",
             "start_time",

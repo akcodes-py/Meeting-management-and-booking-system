@@ -1,0 +1,28 @@
+# CedMeet n8n — run with:  docker compose up -d
+# UI: http://localhost:5678  (then import the two workflow JSONs in this folder)
+services:
+  n8n:
+    image: docker.n8nio/n8n:latest
+    container_name: cedmeet-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      # Allow $env.* access inside workflow nodes (needed by both workflows)
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - GENERIC_TIMEZONE=UTC
+      # CedMeet backend (Django on the host machine)
+      - CEDMEET_API_BASE_URL=http://host.docker.internal:8000
+      # Must match backend/.env N8N_SERVICE_TOKEN / N8N_WEBHOOK_SECRET
+      - CEDMEET_N8N_SERVICE_TOKEN=${CEDMEET_N8N_SERVICE_TOKEN:-}
+      - CEDMEET_N8N_WEBHOOK_SECRET=${CEDMEET_N8N_WEBHOOK_SECRET:-}
+      - CEDMEET_FROM_EMAIL=${CEDMEET_FROM_EMAIL:-noreply@cedmeet.local}
+      # Optional: Slack/Discord/CRM webhook forwarded booking events
+      - CEDMEET_NOTIFICATION_WEBHOOK_URL=${CEDMEET_NOTIFICATION_WEBHOOK_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:

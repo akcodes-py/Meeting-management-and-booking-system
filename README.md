@@ -1,4 +1,4 @@
-# 📅 Meeting Management & Booking System
+# 📅 CedMeet
 
 A full-stack, production-ready scheduling and booking platform built with **Django REST Framework**, **React (Vite + Tailwind CSS + DaisyUI)**, and **MySQL**.
 
@@ -186,7 +186,7 @@ npm run dev
 | `DEBUG` | Toggle debug mode (`True` locally, `False` in production) | `False` |
 | `ALLOWED_HOSTS` | Comma-separated allowed hostnames | `localhost,127.0.0.1,.railway.app` |
 | `DATABASE_URL` | MySQL connection string (preferred for cloud hosting) | `mysql://root:pass@host:3306/dbname` |
-| `DB_NAME` | MySQL database name (fallback if `DATABASE_URL` is omitted) | `meeting_booking_db` |
+| `DB_NAME` | MySQL database name (fallback if `DATABASE_URL` is omitted) | `cedmeet_db` |
 | `DB_USER` | MySQL database user | `root` |
 | `DB_PASSWORD` | MySQL database password | `yourpassword` |
 | `DB_HOST` | MySQL database host | `localhost` |
@@ -227,7 +227,7 @@ DATABASE_URL=mysql://root:password@containers-us-west-1.railway.app:3306/railway
 ### Option B: Local or Standalone MySQL
 Configure individual database parameters:
 ```env
-DB_NAME=meeting_booking_db
+DB_NAME=cedmeet_db
 DB_USER=root
 DB_PASSWORD=yourpassword
 DB_HOST=127.0.0.1
@@ -301,13 +301,14 @@ In development, set `EMAIL_BACKEND=django.core.mail.backends.console.EmailBacken
 
 ---
 
-## 🤖 Optional: n8n Booking Reminder Workflow
+## 🤖 n8n Integration
 
-The `n8n/` directory contains an optional automated booking reminder workflow:
-- **File**: `n8n/booking-reminder.workflow.json`
-- **Functionality**: Runs on a schedule (e.g. every 15 minutes), queries `POST /api/v1/bookings/reminders-due/` with host credentials, and sends reminder emails to invitees with meeting details.
-- For complete setup instructions, refer to [`n8n/README.md`](file:///c:/Users/Atul%20Kumar/OneDrive/Desktop/Meeting%20management%20and%20booking%20system/n8n/README.md).
-- *Note: This workflow is purely optional and not required to run or deploy the core application.*
+The `n8n/` directory contains two production workflows (self-hosted via `n8n/docker-compose.yml` or n8n Cloud):
+
+- **Booking Reminder** (`n8n/cedmeet-booking-reminder.workflow.json`): every 15 minutes calls `POST /api/v1/integrations/n8n/reminders-due/` with the `X-CedMeet-Service-Token` header (`N8N_SERVICE_TOKEN` — no host password/JWT in n8n), claims due reminders for **all hosts** atomically, and emails each invitee.
+- **Booking Events** (`n8n/cedmeet-booking-events.workflow.json`): CedMeet POSTs HMAC-SHA256-signed `booking.created` / `booking.cancelled` events to the n8n webhook (`N8N_WEBHOOK_URL` + `N8N_WEBHOOK_SECRET`); the workflow verifies the signature and forwards to your notification endpoint.
+
+For complete setup instructions, refer to [`n8n/README.md`](n8n/README.md).
 
 ---
 
@@ -335,6 +336,7 @@ All REST endpoints live under `/api/v1/`:
 | `GET` | `/api/v1/bookings/` | List all bookings for host | Yes (JWT) |
 | `GET` | `/api/v1/bookings/upcoming/` | List upcoming confirmed bookings | Yes (JWT) |
 | `POST` | `/api/v1/bookings/reminders-due/` | Claim bookings due for reminder | Yes (JWT) |
+| `POST` | `/api/v1/integrations/n8n/reminders-due/` | Claim due reminders for all hosts (n8n) | Service token header |
 
 Interactive documentation is available at:
 - **Swagger UI**: `/api/v1/schema/swagger-ui/`

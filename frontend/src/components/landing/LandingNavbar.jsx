@@ -13,7 +13,7 @@ export default function LandingNavbar() {
           <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
             <Calendar className="w-4.5 h-4.5" />
           </div>
-          <span>MeetingManager</span>
+          <span>CedMeet</span>
         </Link>
 
         <div className="flex items-center gap-2.5">

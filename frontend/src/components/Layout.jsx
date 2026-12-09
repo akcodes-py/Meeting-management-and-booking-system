@@ -10,7 +10,7 @@ export default function Layout() {
       </main>
       <footer className="border-t border-base-200 py-5 text-center text-xs text-base-content/50">
         <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>Meeting Management & Booking System</span>
+          <span>CedMeet</span>
           <span className="text-[11px] text-base-content/40">Real-time Google Calendar Availability</span>
         </div>
       </footer>

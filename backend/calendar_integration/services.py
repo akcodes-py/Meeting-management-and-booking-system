@@ -15,6 +15,7 @@ Tokens are used only inside this module and are never logged.
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
@@ -53,8 +54,7 @@ def build_authorization_url(user):
         "prompt": "consent",
         "include_granted_scopes": "true",
     }
-    request = requests.Request("GET", settings.GOOGLE_OAUTH_AUTH_URI, params=params)
-    return request.prepare().url, state
+    return f"{settings.GOOGLE_OAUTH_AUTH_URI}?{urlencode(params)}", state
 
 def validate_state(state):
     """
@@ -91,7 +91,24 @@ def exchange_code_for_tokens(code):
         "access_token": payload.get("access_token"),
         "refresh_token": payload.get("refresh_token"),
         "expires_in": payload.get("expires_in"),
+        "id_token": payload.get("id_token"),
     }
+
+def fetch_google_account_email(access_token):
+    """Best-effort: fetch the connected Google account email via userinfo."""
+    if not access_token:
+        return ""
+    try:
+        response = requests.get(
+            settings.GOOGLE_USERINFO_URI,
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=15,
+        )
+        if response.ok:
+            return response.json().get("email") or ""
+    except Exception:
+        return ""
+    return ""
 
 def save_connection_for_user(user_id, code):
     """Exchange the code and store the resulting connection for a user."""
@@ -102,6 +119,9 @@ def save_connection_for_user(user_id, code):
         connection.refresh_token = tokens["refresh_token"]
     if tokens.get("expires_in"):
         connection.token_expiry = dj_timezone.now() + timedelta(seconds=tokens["expires_in"])
+    email = fetch_google_account_email(tokens.get("access_token"))
+    if email:
+        connection.google_account_email = email
     connection.needs_reauth = False
     connection.save()
     return connection
@@ -128,7 +148,11 @@ def refresh_access_token(connection):
     }
     response = requests.post(settings.GOOGLE_OAUTH_TOKEN_URI, data=data, timeout=30)
 
-    if response.status_code == 400 and response.json().get("error") == "invalid_grant":
+    try:
+        error_payload = response.json()
+    except ValueError:
+        error_payload = {}
+    if response.status_code == 400 and error_payload.get("error") == "invalid_grant":
         connection.needs_reauth = True
         connection.save(update_fields=["needs_reauth"])
         raise GoogleRevokedError("Google authorization has been revoked; please reconnect.")
@@ -249,5 +273,15 @@ def delete_calendar_event(user, google_event_id):
     return response.status_code in (200, 204, 404)
 
 def disconnect(user):
-    """Remove the user's calendar connection (tokens are dropped)."""
-    CalendarConnection.objects.filter(user=user).delete()
+    """Revoke the Google grant (best-effort) and remove the stored connection."""
+    try:
+        connection = CalendarConnection.objects.get(user=user)
+    except CalendarConnection.DoesNotExist:
+        return
+    token = connection.refresh_token or connection.access_token
+    if token:
+        try:
+            requests.post(settings.GOOGLE_TOKEN_REVOKE_URI, data={"token": token}, timeout=15)
+        except Exception:
+            pass  # Revocation is best-effort; local tokens are dropped regardless.
+    connection.delete()

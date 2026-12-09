@@ -152,7 +152,7 @@ export default function BookPage() {
             <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
               <CalendarIcon className="w-4 h-4" />
             </div>
-            <span>MeetingManager</span>
+            <span>CedMeet</span>
           </Link>
 
           <div className="flex items-center gap-3">

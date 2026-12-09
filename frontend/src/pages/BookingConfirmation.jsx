@@ -58,7 +58,7 @@ export default function BookingConfirmation() {
             <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
               <Calendar className="w-4 h-4" />
             </div>
-            <span>MeetingManager</span>
+            <span>CedMeet</span>
           </Link>
 
           <ThemeToggle />

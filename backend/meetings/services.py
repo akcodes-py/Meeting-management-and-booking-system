@@ -121,7 +121,10 @@ def get_available_slots(event_type, start_date, end_date, busy_periods=None):
     window_end = free_windows[-1][1]
 
     if busy_periods is None:
-        busy_periods = google_services.get_busy_periods(user, window_start, window_end)
+        try:
+            busy_periods = google_services.get_busy_periods(user, window_start, window_end)
+        except google_services.NoCalendarConnectionError:
+            busy_periods = []  # Host has not connected Google yet: DB bookings only.
     busy = list(busy_periods) + _db_busy_periods(event_type, window_start, window_end)
 
     open_windows = _subtract_intervals(free_windows, busy)
@@ -175,11 +178,14 @@ def is_slot_available(event_type, start, end):
     ).exists():
         return False
 
-    busy = google_services.get_busy_periods(
-        event_type.user,
-        start - buffer_before,
-        end + buffer_after,
-    )
+    try:
+        busy = google_services.get_busy_periods(
+            event_type.user,
+            start - buffer_before,
+            end + buffer_after,
+        )
+    except google_services.NoCalendarConnectionError:
+        busy = []
     for busy_start, busy_end in busy:
         if busy_start < end + buffer_after and busy_end > start - buffer_before:
             return False
@@ -232,7 +238,7 @@ def create_booking(event_type, invitee_name, invitee_email, start, end):
             event = google_services.create_calendar_event(
                 event_type.user, event_type, start, end, invitee_name, invitee_email
             )
-        except google_services.GoogleApiError as exc:
+        except google_services.GoogleAuthError as exc:
             booking.status = Booking.Status.FAILED
             booking.save(update_fields=["status"])
             return booking, "Could not create the Google Calendar event."
@@ -263,28 +269,32 @@ def cancel_booking(booking, user=None, token=None):
 
     return booking
 
-def claim_due_reminders(user, window_hours=None):
+def claim_due_reminders(user=None, window_hours=None):
     """
     Atomically mark upcoming confirmed bookings as reminded and return them.
 
     Only bookings starting within the next ``window_hours`` and not yet
     reminded are returned. Because the rows are locked and updated here, an
     n8n workflow re-run will never process the same booking twice.
+
+    ``user=None`` claims reminders for ALL hosts (used by n8n via the
+    service-token endpoint); a user claims only their own bookings.
     """
     hours = window_hours or settings.BOOKING_REMINDER_WINDOW_HOURS
     now = django_timezone.now()
     deadline = now + timedelta(hours=hours)
 
+    qs = Booking.objects.select_for_update().filter(
+        status=Booking.Status.CONFIRMED,
+        reminder_sent=False,
+        start_time__gt=now,
+        start_time__lte=deadline,
+    )
+    if user is not None:
+        qs = qs.filter(event_type__user=user)
+
     with transaction.atomic():
-        bookings = list(
-            Booking.objects.select_for_update().filter(
-                event_type__user=user,
-                status=Booking.Status.CONFIRMED,
-                reminder_sent=False,
-                start_time__gt=now,
-                start_time__lte=deadline,
-            )
-        )
+        bookings = list(qs)
         for booking in bookings:
             booking.reminder_sent = True
             booking.reminder_sent_at = now

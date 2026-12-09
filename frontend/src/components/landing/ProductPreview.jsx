@@ -67,7 +67,7 @@ export default function ProductPreview() {
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/70" />
         </div>
         <span className="text-[11px] font-medium text-base-content/50 truncate">
-          MeetingManager · Dashboard
+          CedMeet · Dashboard
         </span>
       </div>
 

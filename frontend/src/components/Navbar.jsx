@@ -51,7 +51,7 @@ export default function Navbar() {
               <div className="w-7 h-7 rounded-md bg-neutral-100 dark:bg-neutral-800 text-primary flex items-center justify-center border border-base-200">
                 <Calendar className="w-4 h-4" />
               </div>
-              <span className="font-semibold text-base-content tracking-tight">MeetingManager</span>
+              <span className="font-semibold text-base-content tracking-tight">CedMeet</span>
             </Link>
 
             {/* Desktop Navigation */}

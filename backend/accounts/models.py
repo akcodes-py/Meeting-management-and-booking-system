@@ -1,5 +1,5 @@
 """
-Custom User model for the Meeting Management & Booking System.
+Custom User model for the CedMeet.
 
 Uses email as the unique login identifier instead of username.
 Passwords are handled by Django's built-in hashing mechanism via AbstractBaseUser.
@@ -56,7 +56,7 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin):
     """
-    Custom User model for the Meeting Management & Booking System.
+    Custom User model for the CedMeet.
 
     Uses email as the unique identifier for authentication instead of
     the default Django username field.

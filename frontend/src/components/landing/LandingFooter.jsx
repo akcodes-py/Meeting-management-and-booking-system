@@ -16,7 +16,7 @@ export default function LandingFooter() {
               <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center">
                 <Calendar className="w-4 h-4" />
               </div>
-              MeetingManager
+              CedMeet
             </Link>
             <p className="text-xs text-base-content/60 leading-relaxed max-w-xs">
               Meeting management and booking with real-time availability and Google Calendar sync.
@@ -68,7 +68,7 @@ export default function LandingFooter() {
 
         <div className="mt-10 pt-6 border-t border-base-200 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span className="text-xs text-base-content/50">
-            © {new Date().getFullYear()} Meeting Management & Booking System
+            © {new Date().getFullYear()} CedMeet
           </span>
           <span className="text-[11px] text-base-content/40">Built with Django REST Framework & React</span>
         </div>

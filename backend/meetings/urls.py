@@ -16,6 +16,8 @@ urlpatterns = [
     path("bookings/", views.bookings_list, name="bookings-list"),
     path("bookings/upcoming/", views.upcoming_bookings, name="bookings-upcoming"),
     path("bookings/reminders-due/", views.reminders_due, name="bookings-reminders-due"),
+    # Canonical n8n entry point (service-token auth, all hosts).
+    path("integrations/n8n/reminders-due/", views.reminders_due, name="n8n-reminders-due"),
     path("bookings/<int:pk>/cancel/", views.booking_cancel, name="booking-cancel"),
     path("public/<slug:username>/<slug:slug>/", views.public_event_type, name="public-event-type"),
     path("public/<slug:username>/<slug:slug>/availability/", views.public_availability, name="public-availability"),

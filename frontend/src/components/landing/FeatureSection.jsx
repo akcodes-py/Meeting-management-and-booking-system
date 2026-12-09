@@ -13,7 +13,7 @@ const FEATURES = [
   },
   {
     icon: ListChecks,
-    title: "Meeting Management",
+    title: "Google Calendar Sync",
     description: "View, edit and manage upcoming meetings from one clean, focused dashboard.",
   },
   {

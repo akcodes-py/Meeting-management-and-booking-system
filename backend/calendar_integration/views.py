@@ -16,7 +16,7 @@ the frontend instead of returning JSON.
 
 from django.conf import settings
 from django.http import HttpResponseRedirect
-from rest_framework import status
+from rest_framework import status as http_status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -36,7 +36,7 @@ def connect(request):
     try:
         url, state = services.build_authorization_url(request.user)
     except services.GoogleAuthError as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({"detail": str(exc)}, status=http_status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response({"authorization_url": url, "state": state})
 
 
@@ -53,6 +53,15 @@ def _frontend_redirect(params):
 @permission_classes([AllowAny])
 def callback(request):
     """OAuth callback: validate state, exchange code, store connection."""
+    if request.query_params.get("error"):
+        redirect = _frontend_redirect({"calendar": "error", "message": "access-denied"})
+        if redirect:
+            return redirect
+        return Response(
+            {"detail": "Google authorization was denied or failed."},
+            status=http_status.HTTP_400_BAD_REQUEST,
+        )
+
     code = request.query_params.get("code")
     state = request.query_params.get("state")
 
@@ -62,7 +71,7 @@ def callback(request):
             return redirect
         return Response(
             {"detail": "Missing authorization code or state."},
-            status=status.HTTP_400_BAD_REQUEST,
+            status=http_status.HTTP_400_BAD_REQUEST,
         )
 
     user_id = services.validate_state(state)
@@ -72,7 +81,7 @@ def callback(request):
             return redirect
         return Response(
             {"detail": "Invalid or expired OAuth state."},
-            status=status.HTTP_400_BAD_REQUEST,
+            status=http_status.HTTP_400_BAD_REQUEST,
         )
 
     try:
@@ -83,7 +92,7 @@ def callback(request):
             return redirect
         return Response(
             {"detail": f"OAuth handshake failed: {exc}"},
-            status=status.HTTP_502_BAD_GATEWAY,
+            status=http_status.HTTP_502_BAD_GATEWAY,
         )
 
     redirect = _frontend_redirect({"calendar": "connected"})
@@ -95,7 +104,7 @@ def callback(request):
             "detail": "Google Calendar connected.",
             "google_account_email": connection.google_account_email,
         },
-        status=status.HTTP_200_OK,
+        status=http_status.HTTP_200_OK,
     )
 
 

@@ -1,8 +1,22 @@
 
 export function saveSession(data) {
-  localStorage.setItem("access_token", data.access);
-  localStorage.setItem("refresh_token", data.refresh);
-  localStorage.setItem("user", JSON.stringify(data.user));
+  if (data.access) localStorage.setItem("access_token", data.access);
+  if (data.refresh) localStorage.setItem("refresh_token", data.refresh);
+  if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
+}
+
+export function getAccessToken() {
+  return localStorage.getItem("access_token");
+}
+
+export function getRefreshToken() {
+  return localStorage.getItem("refresh_token");
+}
+
+export function setTokens({ access, refresh }) {
+  if (access) localStorage.setItem("access_token", access);
+  // SimpleJWT rotates refresh tokens when ROTATE_REFRESH_TOKENS=True
+  if (refresh) localStorage.setItem("refresh_token", refresh);
 }
 
 export function getUser() {

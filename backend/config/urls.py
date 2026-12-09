@@ -1,5 +1,5 @@
 """
-URL configuration for the Meeting Management & Booking System.
+URL configuration for the CedMeet.
 
 API structure:
     /api/health/                       - Public health check (no auth)

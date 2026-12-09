@@ -1,5 +1,5 @@
 """
-Core models for the Meeting Management & Booking System.
+Core models for the CedMeet.
 
     EventType        - what a host offers (title, duration, buffers, ...)
     AvailabilityRule - recurring weekly windows during which an event type

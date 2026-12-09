@@ -1,62 +1,74 @@
-# n8n automation: Booking reminder
+# CedMeet × n8n
 
-This workflow reminds invitees about upcoming meetings. It is intentionally
-simple: it polls the backend, asks for bookings that are due for a reminder,
-and emails each invitee.
+Two workflows connect n8n to CedMeet. No host password or JWT is stored in
+n8n — authentication uses a shared service token and HMAC-signed webhooks.
 
-## Import
+| Workflow | File | Trigger | Purpose |
+| :--- | :--- | :--- | :--- |
+| Booking Reminder | `cedmeet-booking-reminder.workflow.json` | Schedule, every 15 min | Claims due reminders for **all hosts** and emails invitees |
+| Booking Events | `cedmeet-booking-events.workflow.json` | Webhook `POST /webhook/cedmeet-booking-events` | Receives `booking.created` / `booking.cancelled` from CedMeet, verifies HMAC, forwards to your notification endpoint |
 
-1. In n8n, create a credential of type **Header Auth** and set the header name to
-   `Authorization` (n8n's genericAuthType wiring is configured in the workflow).
-2. Import `booking-reminder.workflow.json` (Workflows > Add workflow > Import from file).
-3. Set the following environment variables in n8n:
+## Quick start (Docker)
 
-   | Variable             | Purpose                                          |
-   | -------------------- | ------------------------------------------------ |
-   | `N8N_API_BASE_URL`   | e.g. `http://localhost:8000`                     |
-   | `N8N_HOST_EMAIL`     | Email of the host account (used to obtain a JWT) |
-   | `N8N_HOST_PASSWORD`  | Password of the host account                     |
-   | `N8N_FROM_EMAIL`     | From address for reminder emails                 |
+```bash
+cd n8n
+cp .env.example .env   # set the two secrets — must match backend/.env
+docker compose up -d
+# UI: http://localhost:5678
+```
 
-   No credentials are hard-coded in the workflow file.
+`docker-compose.yml` sets `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (required for
+`$env.*` in nodes) and `CEDMEET_API_BASE_URL=http://host.docker.internal:8000`
+so the container can reach Django on your machine.
 
-4. Configure the SMTP credentials on the **Send email** node (n8n SMTP credential)
-   or replace the node with your preferred provider.
+## Quick start (existing n8n instance)
 
-## Trigger
+1. Set these environment variables on the n8n process (and restart):
 
-A **Schedule Trigger** runs every 15 minutes. This avoids polling per booking
-and keeps the call volume low.
+   | Variable | Value |
+   | :--- | :--- |
+   | `N8N_BLOCK_ENV_ACCESS_IN_NODE` | `false` |
+   | `CEDMEET_API_BASE_URL` | `http://localhost:8000` (or your deployed backend URL) |
+   | `CEDMEET_N8N_SERVICE_TOKEN` | same as Django `N8N_SERVICE_TOKEN` |
+   | `CEDMEET_N8N_WEBHOOK_SECRET` | same as Django `N8N_WEBHOOK_SECRET` |
+   | `CEDMEET_FROM_EMAIL` | sender address for reminder emails |
+   | `CEDMEET_NOTIFICATION_WEBHOOK_URL` | optional Slack/Discord/CRM webhook |
 
-## Workflow steps
+2. Import both workflow JSON files (Workflows → ⋯ → Import from file).
+3. On **Send reminder email**, select/create an SMTP credential.
+4. Activate both workflows.
 
-1. **Login (get JWT)** — `POST /api/v1/auth/login/` with the host credentials
-   from environment variables. Extracts the access token.
-2. **Claim due reminders** — `POST /api/v1/bookings/reminders-due/` with the
-   JWT as a Bearer token. The backend atomically locks and returns confirmed
-   bookings starting within the next `BOOKING_REMINDER_WINDOW_HOURS` (default
-   24 h) that have not been reminded yet, marking them `reminder_sent = True`.
-3. **Split into bookings** — iterates over the returned list.
-4. **Send reminder email** — emails the invitee with meeting time and Meet link.
+## How the reminder workflow works
 
-## Failure path
+1. **Every 15 minutes** → `POST /api/v1/integrations/n8n/reminders-due/`
+   with header `X-CedMeet-Service-Token: <CEDMEET_N8N_SERVICE_TOKEN>`.
+2. CedMeet atomically claims confirmed bookings starting within
+   `BOOKING_REMINDER_WINDOW_HOURS` (default 24 h) that were not reminded yet
+   (`SELECT … FOR UPDATE`, marks `reminder_sent=True`) — for **all hosts**.
+   Re-runs can never double-send.
+3. **Normalize bookings** emits one item per booking (empty list = clean exit).
+4. **Loop bookings** sends one reminder email per booking with event title,
+   host, time, and Meet link, then loops.
 
-* If login fails (bad credentials), the workflow stops at step 1 and n8n marks
-  the execution as failed. Fix the environment variables.
-* If the reminders endpoint returns an error (e.g. backend down), the workflow
-  fails before any emails are sent — nothing is marked as reminded, so the
-  next run retries.
-* If a single email send fails, n8n records the error for that execution; the
-  booking is already marked reminded, so at-most-once behavior holds (no spam).
+The service-token path never sends email from Django — n8n owns reminders.
+The older host-JWT path (`POST /api/v1/bookings/reminders-due/` with a Bearer
+token) still works and sends Django emails unless `?send_emails=false`.
 
-## Duplicate-execution prevention
+## How the events webhook works
 
-The backend does the deduplication, not the workflow:
+Set Django `N8N_WEBHOOK_URL=http://localhost:5678/webhook/cedmeet-booking-events`
+(and `N8N_WEBHOOK_SECRET`). On booking creation/cancellation CedMeet POSTs
+`{event, source: "cedmeet", booking}` signed with HMAC-SHA256
+(`X-CedMeet-Signature` header, compact JSON). The workflow verifies the
+signature, then forwards a summary to `CEDMEET_NOTIFICATION_WEBHOOK_URL` if
+set — replace that HTTP node with Slack/Email/CRM nodes as you like.
+Dispatch is best-effort: if n8n is down, bookings are unaffected.
 
-* `claim_due_reminders` uses `SELECT ... FOR UPDATE` inside a transaction, so
-  two concurrent workflow runs cannot claim the same booking.
-* Bookings are returned only once (`reminder_sent = False` filter) and are
-  immediately marked `reminder_sent = True` before the workflow emails them.
+## Failure behaviour
 
-Re-running the workflow or running two instances in parallel therefore never
-sends a duplicate reminder for the same booking.
+- Bad/missing service token → CedMeet returns 401, nothing is claimed.
+- CedMeet down → the HTTP node retries 3×, then the run fails visibly;
+  nothing was marked reminded, so the next run retries.
+- One email fails → that execution errors; the booking stays marked
+  reminded (at-most-once, no spam).
+- Bad webhook signature → the events workflow throws before forwarding.

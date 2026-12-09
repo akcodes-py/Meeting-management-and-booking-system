@@ -1,5 +1,6 @@
 """API views for the meetings app."""
 
+import hmac
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -18,7 +19,7 @@ from drf_spectacular.utils import OpenApiTypes, extend_schema
 from accounts.models import User
 from calendar_integration import services as google_services
 
-from . import email_service, services
+from . import email_service, n8n_service, services
 from .models import AvailabilityRule, Booking, EventType
 from .serializers import (
     AvailabilityRuleSerializer,
@@ -179,6 +180,7 @@ def public_booking(request, username, slug):
         )
 
     email_service.send_booking_confirmation(booking)
+    n8n_service.notify_booking_event(booking, "booking.created")
     return Response(BookingSerializer(booking).data, status=status.HTTP_201_CREATED)
 
 @extend_schema(
@@ -200,6 +202,7 @@ def booking_cancel(request, pk):
         return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
 
     email_service.send_booking_cancellation(booking)
+    n8n_service.notify_booking_event(booking, "booking.cancelled")
     return Response(BookingSerializer(booking).data)
 
 @extend_schema(tags=["Bookings"], responses={200: BookingSerializer(many=True)})
@@ -222,10 +225,49 @@ def upcoming_bookings(request):
     ).order_by("start_time")
     return Response(BookingSerializer(bookings, many=True).data)
 
-@extend_schema(tags=["Bookings"], responses={200: BookingSerializer(many=True)})
+def _is_n8n_service_request(request):
+    """True when the caller presented the configured n8n service token."""
+    token = getattr(settings, "N8N_SERVICE_TOKEN", "") or ""
+    provided = request.headers.get("X-CedMeet-Service-Token", "")
+    return bool(token) and bool(provided) and hmac.compare_digest(provided, token)
+
+
+@extend_schema(tags=["Bookings"], responses={200: BookingSerializer(many=True), 401: OpenApiTypes.OBJECT})
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 def reminders_due(request):
-    """Claim and return bookings that need a reminder (used by n8n)."""
-    bookings = services.claim_due_reminders(request.user)
+    """Claim and return bookings that need a reminder (used by n8n).
+
+    Two callers are supported:
+
+    * **n8n (service token)** — header ``X-CedMeet-Service-Token: <N8N_SERVICE_TOKEN>``.
+      Claims due reminders for ALL hosts and never sends email itself; the
+      n8n workflow sends the reminder emails. This is the proper CedMeet
+      <-> n8n path (no host password/JWT stored in n8n).
+    * **Host (JWT)** — claims only that host's bookings. By default reminder
+      emails are also sent immediately, so no external worker is required.
+      Pass ``?send_emails=false`` to claim without sending.
+
+    Anything else gets a 401.
+    """
+    is_service = _is_n8n_service_request(request)
+    if not is_service and not request.user.is_authenticated:
+        return Response(
+            {"detail": "Authentication required (host JWT or n8n service token)."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+    bookings = services.claim_due_reminders(None if is_service else request.user)
+    # Re-fetch with relations for email rendering.
+    bookings = list(
+        Booking.objects.select_related("event_type__user").filter(
+            pk__in=[b.pk for b in bookings]
+        )
+    )
+    send_flag = request.query_params.get("send_emails", "true").lower()
+    if not is_service and send_flag not in ("false", "0", "no"):
+        for booking in bookings:
+            try:
+                email_service.send_booking_reminder(booking)
+            except Exception:
+                continue
     return Response({"bookings": BookingSerializer(bookings, many=True).data})

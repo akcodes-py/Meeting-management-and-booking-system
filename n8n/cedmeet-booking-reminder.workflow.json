@@ -1,0 +1,185 @@
+{
+  "name": "CedMeet — Booking Reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "cedmeet-schedule",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CEDMEET_API_BASE_URL || 'http://localhost:8000' }}/api/v1/integrations/n8n/reminders-due/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-CedMeet-Service-Token",
+              "value": "={{ $env.CEDMEET_N8N_SERVICE_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "cedmeet-claim",
+      "name": "Claim due reminders (CedMeet)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// CedMeet returns {\"bookings\": [...]}. Emit one item per booking.\n// An empty list emits no items, so the workflow ends cleanly.\nconst bookings = $input.first().json.bookings || [];\nreturn bookings.map((booking) => ({ json: booking }));"
+      },
+      "id": "cedmeet-normalize",
+      "name": "Normalize bookings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1
+      },
+      "id": "cedmeet-split",
+      "name": "Loop bookings",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.CEDMEET_FROM_EMAIL || 'noreply@cedmeet.local' }}",
+        "toEmail": "={{ $json.invitee_email }}",
+        "subject": "=Reminder: {{ $json.event_title }} with {{ $json.host_name }}",
+        "emailFormat": "text",
+        "text": "=Hi {{ $json.invitee_name }},\n\nThis is a reminder that your CedMeet meeting is coming up.\n\nEvent: {{ $json.event_title }}\nHost: {{ $json.host_name }}\nWhen: {{ $json.start_time }} to {{ $json.end_time }}\nMeet link: {{ $json.meet_link || 'See your calendar invite' }}\n\nSee you there!\n— CedMeet",
+        "options": {}
+      },
+      "id": "cedmeet-email",
+      "name": "Send reminder email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "cedmeet-done",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Claim due reminders (CedMeet)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim due reminders (CedMeet)": {
+      "main": [
+        [
+          {
+            "node": "Normalize bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize bookings": {
+      "main": [
+        [
+          {
+            "node": "Loop bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop bookings": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send reminder email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reminder email": {
+      "main": [
+        [
+          {
+            "node": "Loop bookings",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  }
+}

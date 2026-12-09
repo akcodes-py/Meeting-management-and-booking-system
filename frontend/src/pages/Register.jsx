@@ -65,7 +65,7 @@ export default function Register() {
             <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shadow-xs">
               <Calendar className="w-5 h-5" />
             </div>
-            <span>MeetingManager</span>
+            <span>CedMeet</span>
           </Link>
           <p className="text-xs text-base-content/60 mt-1">Create your host account</p>
         </div>

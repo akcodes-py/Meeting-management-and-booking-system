@@ -1,0 +1,111 @@
+{
+  "name": "CedMeet — Booking Events Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cedmeet-booking-events",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "cedmeet-webhook",
+      "name": "CedMeet booking events",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "cedmeet-booking-events"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify the CedMeet HMAC-SHA256 signature when a secret is configured.\n// CedMeet signs the compact JSON body with N8N_WEBHOOK_SECRET and sends it\n// as the X-CedMeet-Signature header. Secret lookup order: n8n Variable\n// CEDMEET_N8N_WEBHOOK_SECRET (, n8n Cloud), then  (self-hosted).\nconst crypto = require('crypto');\nconst item = .first().json;\nconst headers = item.headers || {};\nconst body = item.body || {};\nlet secret = '';\ntry { if (typeof  !== 'undefined' && .CEDMEET_N8N_WEBHOOK_SECRET) secret = .CEDMEET_N8N_WEBHOOK_SECRET; } catch (e) {}\nif (!secret) { try { secret = .CEDMEET_N8N_WEBHOOK_SECRET || ''; } catch (e) {} }\nif (secret) {\n  const expected = crypto.createHmac('sha256', secret).update(JSON.stringify(body)).digest('hex');\n  const provided = headers['x-cedmeet-signature'] || '';\n  if (!provided || provided !== expected) {\n    throw new Error('CedMeet webhook signature verification failed');\n  }\n}\nif (body.source !== 'cedmeet' || !['booking.created', 'booking.cancelled'].includes(body.event)) {\n  throw new Error('Unexpected CedMeet webhook payload');\n}\nreturn [{ json: body }];"
+      },
+      "id": "cedmeet-verify",
+      "name": "Verify CedMeet signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Forward the event to an optional notification endpoint\n// (Slack / Discord / CRM webhook). Set CEDMEET_NOTIFICATION_WEBHOOK_URL\n// as an n8n Variable (, n8n Cloud) or env var (self-hosted); when\n// unset this node emits nothing and the workflow ends.\nlet url = '';\ntry { if (typeof  !== 'undefined' && .CEDMEET_NOTIFICATION_WEBHOOK_URL) url = .CEDMEET_NOTIFICATION_WEBHOOK_URL; } catch (e) {}\nif (!url) { try { url = .CEDMEET_NOTIFICATION_WEBHOOK_URL || ''; } catch (e) {} }\nif (!url) return [];\nconst { event, booking } = .first().json;\nconst text = event === 'booking.cancelled'\n  ? 'CedMeet booking cancelled: ' + booking.event_title + ' with ' + booking.invitee_name + ' (' + booking.start_time + ')'\n  : 'New CedMeet booking: ' + booking.event_title + ' with ' + booking.invitee_name + ' (' + booking.start_time + ')';\nreturn [{ json: { url, payload: { event, text, booking } } }];"
+      },
+      "id": "cedmeet-prepare",
+      "name": "Prepare notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "cedmeet-notify",
+      "name": "Send notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "CedMeet booking events": {
+      "main": [
+        [
+          {
+            "node": "Verify CedMeet signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify CedMeet signature": {
+      "main": [
+        [
+          {
+            "node": "Prepare notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare notification": {
+      "main": [
+        [
+          {
+            "node": "Send notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  }
+}

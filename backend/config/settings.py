@@ -29,6 +29,7 @@ DJANGO_APPS = [
 THIRD_PARTY_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
     'drf_spectacular',
 ]
@@ -93,7 +94,7 @@ else:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
-            'NAME': config('DB_NAME', default='meeting_booking_db'),
+            'NAME': config('DB_NAME', default='cedmeet_db'),
             'USER': config('DB_USER', default='root'),
             'PASSWORD': config('DB_PASSWORD', default=''),
             'HOST': config('DB_HOST', default='localhost'),
@@ -197,8 +198,10 @@ GOOGLE_OAUTH_TOKEN_URI = config('GOOGLE_OAUTH_TOKEN_URI', default='https://oauth
 GOOGLE_CALENDAR_API_BASE = config('GOOGLE_CALENDAR_API_BASE', default='https://www.googleapis.com/calendar/v3')
 GOOGLE_OAUTH_SCOPE = config(
     'GOOGLE_OAUTH_SCOPE',
-    default='https://www.googleapis.com/auth/calendar',
+    default='openid email https://www.googleapis.com/auth/calendar',
 )
+GOOGLE_USERINFO_URI = config('GOOGLE_USERINFO_URI', default='https://openidconnect.googleapis.com/v1/userinfo')
+GOOGLE_TOKEN_REVOKE_URI = config('GOOGLE_TOKEN_REVOKE_URI', default='https://oauth2.googleapis.com/revoke')
 GOOGLE_OAUTH_STATE_TTL_SECONDS = config('GOOGLE_OAUTH_STATE_TTL_SECONDS', default=600, cast=int)
 GOOGLE_OAUTH_PROVIDER = config('GOOGLE_OAUTH_PROVIDER', default='google')
 
@@ -225,8 +228,17 @@ PUBLIC_AVAILABILITY_DAYS = config('PUBLIC_AVAILABILITY_DAYS', default=30, cast=i
 
 BOOKING_REMINDER_WINDOW_HOURS = config('BOOKING_REMINDER_WINDOW_HOURS', default=24, cast=int)
 
+# n8n integration (CedMeet <-> n8n)
+# N8N_SERVICE_TOKEN: shared secret n8n sends as X-CedMeet-Service-Token to claim
+# due reminders for ALL hosts (no host JWT / password needed in n8n).
+# N8N_WEBHOOK_URL: n8n Webhook node URL that receives booking.created /
+# booking.cancelled events (HMAC-SHA256 signed with N8N_WEBHOOK_SECRET).
+N8N_SERVICE_TOKEN = config('N8N_SERVICE_TOKEN', default='')
+N8N_WEBHOOK_URL = config('N8N_WEBHOOK_URL', default='')
+N8N_WEBHOOK_SECRET = config('N8N_WEBHOOK_SECRET', default='')
+
 SPECTACULAR_SETTINGS = {
-    'TITLE': 'Meeting Management & Booking System API',
+    'TITLE': 'CedMeet API',
     'DESCRIPTION': (
         'Backend for scheduling one-on-one meetings. Hosts manage event types, '
         'availability rules and Google Calendar connections; invitees book public '
