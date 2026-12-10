@@ -16,6 +16,14 @@ Hosts can manage event types, configure custom availability schedules, connect t
 
 Production wiring: Vercel `VITE_API_URL` → Railway backend; Railway `DATABASE_URL=${{MySQL.MYSQL_URL}}`, `FRONTEND_URL` + CORS/CSRF → Vercel domain, `GOOGLE_OAUTH_REDIRECT_URI=https://<railway-domain>/api/v1/calendar/callback/` (registered in Google Cloud Console, project “My First Project”, Web client 1). n8n reminder workflow claims due reminders from the Railway backend via the `X-CedMeet-Service-Token` header; booking events are HMAC-signed webhooks. See [Deployment Guide](#-deployment-guide) and [`n8n/README.md`](n8n/README.md).
 
+**Status (verified live):** backend health/signup/login/public endpoints ✓, frontend login → dashboard/settings ✓ (light + dark themes), n8n reminder execution against Railway ✓, signed booking-events webhook execution ✓. Latest production commit: `59e0f09` (light-mode `dark:` variant fix + this README).
+
+**Pending before full production use:**
+- [ ] Real email delivery — Railway currently uses the console email backend and n8n uses an Ethereal test SMTP account. Set Gmail/SendGrid SMTP (`EMAIL_*` on Railway + SMTP credential in n8n) and a real From address.
+- [ ] Self-host n8n on Railway (Docker image `docker.n8nio/n8n` + volume, see [`n8n/docker-compose.yml`](n8n/docker-compose.yml)) before the n8n Cloud trial expires (~14 days from 2026-12-09), then repoint `N8N_WEBHOOK_URL`.
+- [ ] End-to-end public booking on production with a connected Google Calendar (Meet link generation) — not yet exercised against the Railway database.
+- [ ] Remove the `smoke@cedmeet.local` smoke-test account created during verification.
+
 ---
 
 ## 📑 Table of Contents
@@ -367,7 +375,7 @@ cd backend
 python manage.py check                     # Verify Django system integrity
 python manage.py makemigrations --check    # Check for missing migrations
 python manage.py collectstatic --noinput   # Verify WhiteNoise static asset collection
-python manage.py test                      # Run complete test suite (42 tests)
+python manage.py test                      # Run complete test suite (47 tests)
 ```
 
 ### Frontend Verification
@@ -383,31 +391,32 @@ npm run build                              # Compile production bundle to dist/
 
 ```text
 GitHub
-[ ] Repository pushed to GitHub
-[ ] .env files excluded and not committed
+[x] Repository pushed to GitHub
+[x] .env files excluded and not committed
 
 Railway (Backend)
-[ ] Django service created with Root Directory: backend
-[ ] MySQL credentials configured (via DATABASE_URL or DB_* variables)
-[ ] Backend environment variables added (SECRET_KEY, ALLOWED_HOSTS, CORS, etc.)
-[ ] Migrations completed automatically on deploy
-[ ] Static files collected with WhiteNoise
-[ ] Gunicorn running on 0.0.0.0:$PORT
-[ ] Railway public domain generated
-[ ] /api/health/ returns {"status": "ok"}
+[x] Django service created with Root Directory: backend
+[x] MySQL credentials configured (DATABASE_URL=${{MySQL.MYSQL_URL}})
+[x] Backend environment variables added (SECRET_KEY, ALLOWED_HOSTS, CORS, etc.)
+[x] Migrations completed (run manually via Console — Railpack ignores the legacy pre-deploy command)
+[x] Static files collected with WhiteNoise
+[x] Gunicorn running on 0.0.0.0:$PORT
+[x] Railway public domain generated
+[x] /api/health/ returns {"status": "ok"}
 
 Vercel (Frontend)
-[ ] Frontend connected to GitHub with Root Directory: frontend
-[ ] VITE_API_URL configured pointing to Railway backend
-[ ] npm run build succeeds and produces dist/
-[ ] Vercel public domain generated
-[ ] Client-side SPA routes work via vercel.json
+[x] Frontend connected to GitHub with Root Directory: frontend
+[x] VITE_API_URL configured pointing to Railway backend (Config type, Production)
+[x] npm run build succeeds and produces dist/
+[x] Vercel public domain generated
+[x] Client-side SPA routes work via vercel.json
 
 Integration & Third-Party
-[ ] CORS_ALLOWED_ORIGINS updated on Railway with Vercel domain
-[ ] CSRF_TRUSTED_ORIGINS updated on Railway with Vercel domain
-[ ] FRONTEND_URL updated on Railway with Vercel domain
-[ ] Google OAuth production redirect URI added to Google Cloud Console
-[ ] Production SMTP email credentials verified
-[ ] Host login, event creation, and public booking flow verified end-to-end
+[x] CORS_ALLOWED_ORIGINS updated on Railway with Vercel domain
+[x] CSRF_TRUSTED_ORIGINS updated on Railway with Vercel domain
+[x] FRONTEND_URL updated on Railway with Vercel domain
+[x] Google OAuth production redirect URI added to Google Cloud Console
+[x] n8n workflows published and tested against Railway backend
+[ ] Production SMTP email credentials verified (still console backend + Ethereal test SMTP)
+[ ] Host login verified end-to-end; public booking with Google Meet generation still to verify on production
 ```
