@@ -4,6 +4,18 @@ A full-stack, production-ready scheduling and booking platform built with **Djan
 
 Hosts can manage event types, configure custom availability schedules, connect their Google Calendar for automated real-time conflict checking and Google Meet generation, and share public booking links. Invitees can view real-time available time slots and complete bookings with instant email confirmations without needing an account.
 
+## 🚀 Live Production
+
+| Component | URL |
+| :--- | :--- |
+| **Frontend (Vercel)** | https://meeting-management-and-booking-syst.vercel.app |
+| **Backend API (Railway)** | https://meeting-management-and-booking-system-production-06e7cbe6.up.railway.app |
+| **Health check** | https://meeting-management-and-booking-system-production-06e7cbe6.up.railway.app/api/health/ |
+| **API docs (Swagger)** | https://meeting-management-and-booking-system-production-06e7cbe6.up.railway.app/api/v1/schema/swagger-ui/ |
+| **n8n (Cloud trial)** | https://akmn.app.n8n.cloud — workflows “CedMeet — Booking Reminder” & “CedMeet — Booking Events Webhook” (published) |
+
+Production wiring: Vercel `VITE_API_URL` → Railway backend; Railway `DATABASE_URL=${{MySQL.MYSQL_URL}}`, `FRONTEND_URL` + CORS/CSRF → Vercel domain, `GOOGLE_OAUTH_REDIRECT_URI=https://<railway-domain>/api/v1/calendar/callback/` (registered in Google Cloud Console, project “My First Project”, Web client 1). n8n reminder workflow claims due reminders from the Railway backend via the `X-CedMeet-Service-Token` header; booking events are HMAC-signed webhooks. See [Deployment Guide](#-deployment-guide) and [`n8n/README.md`](n8n/README.md).
+
 ---
 
 ## 📑 Table of Contents
@@ -46,6 +58,7 @@ Hosts can manage event types, configure custom availability schedules, connect t
 - ✉️ **Automated Email Notifications**: Sends confirmation and cancellation emails to invitees with cancellation tokens.
 - 🌐 **Public Booking Page**: Clean, responsive booking flow accessible to anyone via `/:username/:slug`.
 - 🛡️ **Production-Hardened**: Rate-limiting on public booking endpoints, WhiteNoise static assets serving, pure-Python MySQL support, dynamic CORS and CSRF configurations, and unauthenticated health check endpoints for cloud deployment.
+- 🌗 **Light/Dark Themes**: DaisyUI themes with class-based Tailwind `dark:` variant (`@custom-variant dark` in `frontend/src/index.css`) so light mode renders correctly regardless of OS preference.
 
 ---
 
@@ -272,18 +285,20 @@ In development, set `EMAIL_BACKEND=django.core.mail.backends.console.EmailBacken
 
 ## 🚢 Deployment Guide
 
+> **Current production setup:** Railway project `cedmeet` (MySQL service + backend service, Root Directory `backend`, domain `meeting-management-and-booking-system-production-06e7cbe6.up.railway.app`) and Vercel project `meeting-management-and-booking-system` (domain `meeting-management-and-booking-syst.vercel.app`). The steps below reproduce this setup.
+
 ### 1. Railway Deployment (Backend API)
 
 1. Sign up / log in to [Railway](https://railway.app).
-2. Click **New Project** > **Deploy from GitHub repo** and select this repository.
-3. In **Settings > General**:
+2. Click **New Project** > **Empty Project**, then add a **MySQL** database service and a **GitHub Repository** service for this repo.
+3. In the backend service **Settings > Source**:
    - **Root Directory**: `backend`
-4. Railway automatically detects `railway.toml` / `railway.json` / `Procfile`:
+4. Railway detects the app via `Procfile` / Railpack (Python + `requirements.txt`):
    - **Start Command**: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
-   - **Pre-Deploy Command**: `python manage.py collectstatic --noinput && python manage.py migrate`
    - **Healthcheck Path**: `/api/health/`
-5. In **Variables**, add all backend environment variables listed in the [Environment Variables](#-environment-variables) section.
-6. In **Settings > Networking**, generate a public domain (e.g. `your-backend.railway.app`).
+   - ⚠️ The legacy `railway.toml` pre-deploy command (`collectstatic + migrate`) is **not** executed by Railpack — run `python manage.py migrate` once via the service **Console** after the first deploy (and after any future model changes), or set a Start Command that migrates first.
+5. In **Variables**, add all backend environment variables listed in the [Environment Variables](#-environment-variables) section. For the database use the reference variable **`DATABASE_URL=${{MySQL.MYSQL_URL}}`** (the Railway MySQL template exposes `MYSQL_URL`, not `DATABASE_URL` — referencing a non-existent variable resolves to empty and Django falls back to `localhost`).
+6. In **Settings > Networking**, generate a public domain (e.g. `your-backend.railway.app`), then set `GOOGLE_OAUTH_REDIRECT_URI=https://<your-domain>/api/v1/calendar/callback/` and register that exact URI in Google Cloud Console.
 
 ### 2. Vercel Deployment (Frontend UI)
 
@@ -295,9 +310,9 @@ In development, set `EMAIL_BACKEND=django.core.mail.backends.console.EmailBacken
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
 4. Under **Environment Variables**, add:
-   - `VITE_API_URL`: `https://your-backend.railway.app`
-5. Click **Deploy**. Vercel will build the frontend. `frontend/vercel.json` ensures that all React Router client routes resolve properly.
-6. Once deployed, copy your Vercel URL (e.g. `https://your-frontend.vercel.app`) and update `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS`, and `FRONTEND_URL` in your Railway variables.
+   - `VITE_API_URL`: `https://your-backend.railway.app` — create it as type **Config** (Vercel refuses to save `VITE_`-prefixed variables as Secret; if an old Secret-type variable exists, delete and re-add it as Config), scoped to **Production**.
+5. Click **Deploy** (or **Redeploy** after env changes — note redeploy may require 2FA verification). Vercel will build the frontend. `frontend/vercel.json` ensures that all React Router client routes resolve properly.
+6. Once deployed, copy your Vercel URL (e.g. `https://your-frontend.vercel.app`) and update `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS`, and `FRONTEND_URL` in your Railway variables, then redeploy the backend. If the site shows a network error after redeploy, hard-refresh (Ctrl+Shift+R) — the old bundle may be cached.
 
 ---
 

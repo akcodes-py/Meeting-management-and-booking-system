@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Bind Tailwind's dark: variant to the app's .dark class (toggled by the
+   theme script/context), not the OS prefers-color-scheme. Without this,
+   dark: utilities leak into light mode on dark-OS machines. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @plugin "daisyui" {
   themes: light --default, dark;
 }
